@@ -13,6 +13,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import BlurText from '../components/BlurText';
+import CurvedLoop from '../components/CurvedLoop';
+import SpotlightCard from '../components/SpotlightCard';
 import { WebGLErrorBoundary } from '../shared/WebGLErrorBoundary';
 import { useSmoothScrollStory } from '../shared/useSmoothScrollStory';
 import { HubCanvas } from './HubCanvas';
@@ -35,7 +38,7 @@ const PROJECTS: ShowcaseProject[] = [
     id: 'lumina-grid',
     number: '01',
     title: 'Lumina Grid',
-    niche: 'Clean Energy SaaS · WebGL2',
+    niche: 'Clean Energy SaaS · by SD',
     href: './lumina-grid/',
     accent: '#E7BD64',
     summary:
@@ -48,52 +51,52 @@ const PROJECTS: ShowcaseProject[] = [
     id: 'vanguard-motors',
     number: '02',
     title: 'Vanguard R9',
-    niche: 'Automotive · 3D Configurator',
+    niche: 'Automotive 3D Studio · by SD',
     href: './vanguard-motors/',
     accent: '#D92B3A',
     summary:
-      'Procedural electric hypercar showroom featuring interactive paint finishes, rim switching, front-wheel spin zoom, and X-Ray dual-motor reveals.',
-    tech: ['Three.js PBR', 'Camera Keyframes', 'Live Swatches'],
-    scrollStory: '3/4 Orbit -> Wheel Zoom -> X-Ray Chassis -> Elevation',
+      'Studio-lit hypercar configurator with real clearcoat PBR metallic flake mesh, RoomEnvironment reflections, live KHR material variants, and chassis X-Ray cutaway.',
+    tech: ['GLTFLoader (.glb)', 'RoomEnvironment IBL', 'KHR Variants'],
+    scrollStory: 'Showroom Orbit -> Wheel Caliper -> Engine Cutaway -> Spec',
     icon: CarFront,
   },
   {
     id: 'solstice-atelier',
     number: '03',
     title: 'Solstice Atelier',
-    niche: 'Architecture · Coastal Pavilion',
+    niche: 'Architectural Monograph · by SD',
     href: './solstice-atelier/',
     accent: '#C07A58',
     summary:
-      'Warm travertine-and-terracotta cliff pavilion assembling cantilevered slabs and louvers on scroll with an interactive real-time daylight sun slider.',
-    tech: ['Soft Shadows', 'Procedural Timber/Glass', 'Sun Rig'],
-    scrollStory: 'Site Survey -> Cantilever Build -> Pool Dusk Reflection',
+      'Mediterranean limestone and warm timber cliff pavilion assembling on scroll over an animated GLSL ripple ocean with a real-time Solar Azimuth & Elevation rig.',
+    tech: ['GLSL Water Shader', 'PBR Travertine & Glass', 'Heliodon Rig'],
+    scrollStory: 'Survey -> Timber & Cantilever -> Dusk Ocean Reflection',
     icon: Compass,
   },
   {
     id: 'aegis-vault',
     number: '04',
     title: 'Aegis Vault',
-    niche: 'Cybersecurity · Zero-Trust Core',
+    niche: 'Zero-Trust Enclave · by SD',
     href: './aegis-vault/',
     accent: '#7B8CDE',
     summary:
-      'Calm midnight-indigo cryptographic chamber with three concentric orbital defense rings separating on scroll around a physical ceramic shield prism.',
-    tech: ['Instanced Nodes', 'Physical Materials', 'Ring Controls'],
-    scrollStory: 'Chamber Hero -> Z-Axis Ring Tunnel -> Layer Matrix',
+      'Architectural security stage pairing a custom vertex-displaced indigo silk wave GLSL shader, refractive crystal prism core, and interactive Aurora depth cards.',
+    tech: ['Vertex Displacement GLSL', 'Crystal Refraction', 'Aurora UI'],
+    scrollStory: 'Chamber Entry -> Core Refraction -> Attestation Matrix',
     icon: Shield,
   },
   {
     id: 'kinetix-footwear',
     number: '05',
     title: 'Kinetix Stride X1',
-    niche: 'Ecommerce · Exploded 3D Product',
+    niche: '3D Product Studio · by SD',
     href: './kinetix-footwear/',
     accent: '#FF4D00',
     summary:
-      'Interactive 360° drag-orbit sneaker studio that explodes on scroll into Outsole, Carbon Plate, Dual Air-Pod Core, and Knit Shell layers with live palettes.',
-    tech: ['ExtrudeGeometry', 'Exploded Scroll Stack', '360° Orbit'],
-    scrollStory: 'Studio Pedestal -> 4-Layer Explosion -> Colourway Lab',
+      'Interactive 360° drag-orbit footwear studio featuring real multi-texture sneaker geometry, live KHR material palette swaps, and scroll-synced studio camera cuts.',
+    tech: ['KHR Variants (.glb)', '360° Drag Orbit', 'React Bits Motion'],
+    scrollStory: 'Pedestal Hero -> Macro Tread & Collar -> Palette Lab',
     icon: Footprints,
   },
 ];
@@ -130,8 +133,8 @@ export const ShowcaseHubApp: React.FC = () => {
               SD
             </span>
             <div>
-              <p className="font-semibold tracking-tight text-white">SD WEB CREATION</p>
-              <p className="text-[11px] uppercase tracking-[0.18em] text-neutral-400">3D Interactive Showcase Suite</p>
+              <p className="font-semibold tracking-tight text-white">SD WEB CREATION · by SD</p>
+              <p className="text-[11px] uppercase tracking-[0.18em] text-neutral-400">Custom 3D Interactive Showcase Suite</p>
             </div>
           </div>
 
@@ -156,19 +159,29 @@ export const ShowcaseHubApp: React.FC = () => {
         </header>
 
         {/* Hero */}
-        <section className="py-12 sm:py-16 max-w-3xl">
+        <section className="pt-10 pb-8 sm:pt-14 sm:pb-10 max-w-3xl">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#e7bd64]/35 bg-[#e7bd64]/10 px-3.5 py-1 text-xs font-medium text-[#f7e6c4] mb-5">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>5 Distinct Concept Demos · Built for Client Review</span>
+            <span>5 Custom Concept Websites · Designed &amp; Engineered by SD</span>
           </div>
-          <h1
+          <div
+            role="heading"
+            aria-level={1}
             style={{ fontFamily: "'Syne', 'Inter', system-ui, sans-serif" }}
-            className="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.05] text-white mb-5"
+            className="mb-5"
           >
-            Scroll-Driven 3D Websites That Stop Clients Cold.
-          </h1>
+            <BlurText
+              text="Scroll-Driven 3D Websites Crafted by SD."
+              delay={55}
+              animateBy="words"
+              direction="top"
+              effect="blur"
+              trigger="load"
+              className="text-4xl sm:text-6xl font-bold tracking-tight leading-[1.05] text-white"
+            />
+          </div>
           <p className="text-base sm:text-lg text-neutral-300 leading-relaxed mb-7">
-            Every experience below runs real-time Three.js or WebGL2 shaders directly in the browser—crafted across Energy SaaS, Automotive, Architecture, Cybersecurity, and Ecommerce. Each includes a live <strong className="text-white">Cinema Tour</strong> mode.
+            Each showcase runs real-time Three.js PBR models, custom GLSL shaders, and tactile UI motion across Energy SaaS, Automotive, Architecture, Cybersecurity, and Ecommerce—complete with live <strong className="text-white">Cinema Tour</strong> mode.
           </p>
           <div className="flex flex-wrap gap-3">
             <button
@@ -177,7 +190,7 @@ export const ShowcaseHubApp: React.FC = () => {
               className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#f7e6c4] to-[#e7bd64] text-black px-6 py-3 text-xs font-bold uppercase tracking-wider hover:brightness-105 transition-all cursor-pointer"
             >
               <Play className="w-4 h-4" aria-hidden="true" />
-              <span>Launch Cinematic Suite Preview</span>
+              <span>Launch Full Suite Preview</span>
             </button>
             <a
               href="https://contra.com/soumyadip_adhikary_az28panv"
@@ -185,20 +198,38 @@ export const ShowcaseHubApp: React.FC = () => {
               rel="noreferrer noopener"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-white/10 transition-colors"
             >
-              <span>Contra Profile</span>
+              <span>Contra Portfolio (SD)</span>
               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
             </a>
           </div>
         </section>
 
+        {/* Kinetic Ticker Ribbon */}
+        <div className="mb-10 border-y border-white/10 overflow-hidden opacity-75">
+          <CurvedLoop
+            marqueeText="BESPOKE 3D WEB EXPERIENCES • THREE.JS & GLSL • DESIGNED BY SD • "
+            speed={1.4}
+            shape="line"
+            curveAmount={0}
+            fontSize={36}
+            letterSpacing={4}
+            color="#e7bd64"
+            edgeFade={0.18}
+            containerClassName="py-2 flex items-center justify-center w-full"
+          />
+        </div>
+
         {/* 5 Showcase Cards */}
-        <section aria-label="Interactive 3D Websites" className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <section aria-label="Interactive 3D Websites by SD" className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
           {PROJECTS.map((proj, idx) => {
             const Icon = proj.icon;
             return (
-              <article
+              <SpotlightCard
                 key={proj.id}
-                className="group relative flex flex-col justify-between rounded-3xl border border-white/12 bg-black/55 backdrop-blur-xl p-6 hover:border-white/30 transition-all shadow-xl"
+                spotlightColor={proj.accent}
+                intensity={0.28}
+                borderGlow={0.75}
+                className="flex flex-col justify-between rounded-3xl border border-white/12 bg-black/65 backdrop-blur-xl p-6 shadow-xl"
               >
                 <div>
                   <div className="flex items-center justify-between gap-3 mb-5">
@@ -208,7 +239,9 @@ export const ShowcaseHubApp: React.FC = () => {
                     >
                       <Icon className="w-5 h-5" aria-hidden="true" />
                     </span>
-                    <span className="text-xs font-mono tracking-widest text-neutral-400">DEMO {proj.number}</span>
+                    <span className="text-xs font-mono tracking-widest text-neutral-400">
+                      DEMO {proj.number} · BY SD
+                    </span>
                   </div>
 
                   <p style={{ color: proj.accent }} className="text-[11px] font-semibold uppercase tracking-[0.18em] mb-1.5">
@@ -218,7 +251,7 @@ export const ShowcaseHubApp: React.FC = () => {
                   <p className="text-sm text-neutral-300 leading-relaxed mb-4">{proj.summary}</p>
 
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 mb-4">
-                    <p className="text-[10px] uppercase tracking-wider text-neutral-400 mb-1">Scroll Story Beat Flow</p>
+                    <p className="text-[10px] uppercase tracking-wider text-neutral-400 mb-1">Scroll Story Choreography</p>
                     <p className="text-xs text-neutral-200 font-medium">{proj.scrollStory}</p>
                   </div>
 
@@ -231,7 +264,7 @@ export const ShowcaseHubApp: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-3 border-t border-white/10">
+                <div className="flex items-center gap-2 pt-3 border-t border-white/10 relative z-10">
                   <a
                     href={proj.href}
                     className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-white text-black px-4 py-2.5 text-xs font-semibold hover:bg-neutral-200 transition-colors"
@@ -248,7 +281,7 @@ export const ShowcaseHubApp: React.FC = () => {
                     <Play className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
-              </article>
+              </SpotlightCard>
             );
           })}
         </section>
@@ -256,7 +289,7 @@ export const ShowcaseHubApp: React.FC = () => {
         {/* Honest Concept Demo Footer */}
         <footer className="mt-14 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-neutral-400">
           <p>
-            <strong className="text-neutral-200">SD WEB CREATION</strong> · Concept / Spec Showcase Suite. All 3D scenes &amp; shaders run procedurally in code.
+            <strong className="text-neutral-200">SD WEB CREATION · by SD</strong> — Bespoke Concept Showcase Suite (Three.js, GLSL &amp; WebGL2).
           </p>
           <p>Demo mode only — no personal data collected or payments processed.</p>
         </footer>
@@ -275,7 +308,7 @@ export const ShowcaseHubApp: React.FC = () => {
               <span className="text-xs font-mono px-2 py-0.5 rounded bg-white/10 text-neutral-200">
                 {activePreview.number} / 05
               </span>
-              <span className="font-semibold text-sm text-white">{activePreview.title}</span>
+              <span className="font-semibold text-sm text-white">{activePreview.title} · by SD</span>
               <span className="hidden sm:inline text-xs text-neutral-400">({activePreview.niche})</span>
             </div>
 
@@ -335,7 +368,7 @@ export const ShowcaseHubApp: React.FC = () => {
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
                 <p className="text-[11px] uppercase tracking-[0.2em] text-emerald-400 font-semibold">
-                  Protocol v3.0 · Demo &amp; IP Notice
+                  Protocol v3.0 · Demo &amp; IP Notice · by SD
                 </p>
                 <h2 id="suite-compliance-heading" className="text-lg font-semibold mt-1">
                   Showcase Classification &amp; Licences
@@ -352,13 +385,13 @@ export const ShowcaseHubApp: React.FC = () => {
             </div>
             <div className="space-y-3 text-sm text-neutral-300 leading-relaxed">
               <p>
-                <strong className="text-white">Mode:</strong> DEMO / Concept Showcase only. None of the five showcase websites collect real customer data, run live payments, or represent commercial contracts.
+                <strong className="text-white">Mode:</strong> DEMO / Concept Showcase built by SD. None of the five showcase websites collect real customer data, run live payments, or represent active commercial contracts.
               </p>
               <p>
-                <strong className="text-white">Cleared Asset Stack:</strong> Original Three.js / WebGL2 procedural geometry &amp; GLSL shaders combined with MIT/ISC open-source packages (React, Three.js, Lenis, Tailwind CSS, Lucide) and Google Fonts (SIL OFL).
+                <strong className="text-white">Cleared Asset Stack:</strong> Original Three.js &amp; GLSL shaders combined with CC BY 4.0 glTF models (CarConcept by Darmstadt Graphics Group GmbH; MaterialsVariantsShoe by Shopify via KhronosGroup), MIT/ISC UI packages, and Google Fonts (SIL OFL).
               </p>
               <p>
-                <strong className="text-white">Client Projects:</strong> Production builds commissioned via SD WEB CREATION include dedicated jurisdictional privacy notices, cookie consent, security testing, and full client ownership transfer.
+                <strong className="text-white">Client Projects:</strong> Production builds commissioned via SD WEB CREATION include tailored privacy notices, consent controls, security headers, and full ownership handover.
               </p>
             </div>
             <div className="mt-5 flex justify-end">

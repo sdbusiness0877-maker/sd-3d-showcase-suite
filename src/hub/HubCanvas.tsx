@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { createSafeWebGLRenderer, mountAmbient2DFallback } from '../shared/safeRenderer';
+import { createSafeWebGLRenderer, disposeHostFallback, mountAmbient2DFallback } from '../shared/safeRenderer';
 
 interface HubCanvasProps {
   smoothProgress: number;
@@ -19,7 +19,7 @@ export const HubCanvas: React.FC<HubCanvasProps> = ({ smoothProgress, reducedMot
     const el = containerRef.current;
     if (!el) return;
 
-    const renderer = createSafeWebGLRenderer(el, { clearColor: 0x07080d });
+    const renderer = createSafeWebGLRenderer(el, { clearColor: 0x07080d, fallbackVariant: 'hub' });
     if (!renderer) {
       return mountAmbient2DFallback(el, 'hub');
     }
@@ -123,11 +123,12 @@ export const HubCanvas: React.FC<HubCanvasProps> = ({ smoothProgress, reducedMot
       ringGeo.dispose();
       ringMat.dispose();
       renderer.dispose();
+      disposeHostFallback(el);
       if (renderer.domElement.parentNode === el) {
         el.removeChild(renderer.domElement);
       }
     };
   }, []);
 
-  return <div ref={containerRef} aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none" />;
+  return <div ref={containerRef} aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none bg-[#07080d]" />;
 };

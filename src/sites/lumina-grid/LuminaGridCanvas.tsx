@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { createSafeWebGLRenderer, mountAmbient2DFallback } from '../../shared/safeRenderer';
+import { createSafeWebGLRenderer, disposeHostFallback, mountAmbient2DFallback } from '../../shared/safeRenderer';
 
 interface LuminaGridCanvasProps {
   smoothProgress: number;
@@ -131,7 +131,7 @@ export const LuminaGridCanvas: React.FC<LuminaGridCanvasProps> = ({
     const el = containerRef.current;
     if (!el) return;
 
-    const renderer = createSafeWebGLRenderer(el, { clearColor: 0x0e0904 });
+    const renderer = createSafeWebGLRenderer(el, { clearColor: 0x0e0904, fallbackVariant: 'lumina' });
     if (!renderer) {
       return mountAmbient2DFallback(el, 'lumina');
     }
@@ -264,6 +264,7 @@ export const LuminaGridCanvas: React.FC<LuminaGridCanvasProps> = ({
       pGeo.dispose();
       pMat.dispose();
       renderer.dispose();
+      disposeHostFallback(el);
       if (renderer.domElement.parentNode === el) {
         el.removeChild(renderer.domElement);
       }
@@ -274,7 +275,7 @@ export const LuminaGridCanvas: React.FC<LuminaGridCanvasProps> = ({
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="fixed inset-0 z-0 pointer-events-none"
+      className="fixed inset-0 z-0 pointer-events-none bg-[#0e0904]"
     />
   );
 };

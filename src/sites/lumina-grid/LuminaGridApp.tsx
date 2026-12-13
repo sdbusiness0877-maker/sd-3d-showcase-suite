@@ -57,7 +57,7 @@ export const LuminaGridApp: React.FC = () => {
               <path d="M4 18L10 2H14L8 18H4Z" fill="url(#luminaGold)" />
               <path d="M11 18L17 2H21L15 18H11Z" fill="url(#luminaGold)" opacity="0.7" />
             </svg>
-            <span className="font-semibold tracking-tight text-lg">Lumina Grid</span>
+            <span className="font-semibold tracking-tight text-lg">Lumina Grid <span className="text-xs font-normal text-[#e7bd64]/80 ml-1">by SD</span></span>
           </div>
 
           <nav aria-label="Story Sections" className="hidden md:flex items-center gap-8 text-xs font-semibold uppercase tracking-[0.12em] text-[#f5f4f7]/75">
@@ -249,7 +249,7 @@ export const LuminaGridApp: React.FC = () => {
                 </div>
               </div>
               <p className="text-[11px] text-neutral-500">
-                Illustrative concept simulation — SD WEB CREATION.
+                Illustrative concept simulation — Crafted by SD.
               </p>
             </div>
           </div>

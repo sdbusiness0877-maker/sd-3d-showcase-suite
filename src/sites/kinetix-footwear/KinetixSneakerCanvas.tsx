@@ -1,294 +1,286 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { createSafeWebGLRenderer, mountAmbient2DFallback } from '../../shared/safeRenderer';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { applyGltfVariant, fitModelToStage } from '../../shared/gltfVariants';
+import { createSafeWebGLRenderer, disposeHostFallback, mountAmbient2DFallback } from '../../shared/safeRenderer';
 
-export interface SneakerPalette {
-  id: string;
+export interface ShoeVariantSpec {
+  id: 'midnight' | 'beach' | 'street';
+  variantIndex: number;
   name: string;
-  upper: string;
-  sole: string;
+  subtitle: string;
+  swatchA: string;
+  swatchB: string;
   accent: string;
 }
+
+export const SHOE_VARIANTS: ShoeVariantSpec[] = [
+  {
+    id: 'midnight',
+    variantIndex: 0,
+    name: 'Midnight Obsidian',
+    subtitle: 'Deep Indigo Weave · Crimson Stitch',
+    swatchA: '#1E2436',
+    swatchB: '#D93829',
+    accent: '#FF4D00',
+  },
+  {
+    id: 'beach',
+    variantIndex: 1,
+    name: 'Coastal Limestone',
+    subtitle: 'Sunlit Sand Suede · Aqua Contrast',
+    swatchA: '#E7DFCE',
+    swatchB: '#0EA5A4',
+    accent: '#00C2A8',
+  },
+  {
+    id: 'street',
+    variantIndex: 2,
+    name: 'Urban Slate',
+    subtitle: 'Raw Monolith Knit · Ember Lace',
+    swatchA: '#475569',
+    swatchB: '#3B82F6',
+    accent: '#2563EB',
+  },
+];
 
 interface KinetixSneakerCanvasProps {
   smoothProgress: number;
   reducedMotion: boolean;
-  palette: SneakerPalette;
+  variant: ShoeVariantSpec;
   dragYaw: number;
+  onLoadProgress?: (pct: number) => void;
 }
+
+const smoothstep = (e0: number, e1: number, x: number): number => {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
 
 export const KinetixSneakerCanvas: React.FC<KinetixSneakerCanvasProps> = ({
   smoothProgress,
   reducedMotion,
-  palette,
+  variant,
   dragYaw,
+  onLoadProgress,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef(smoothProgress);
   const reducedRef = useRef(reducedMotion);
-  const paletteRef = useRef(palette);
+  const variantRef = useRef(variant);
   const yawRef = useRef(dragYaw);
+  const loadCbRef = useRef(onLoadProgress);
+
+  const gltfRef = useRef<GLTF | null>(null);
+  const accentSpotRef = useRef<THREE.PointLight | null>(null);
 
   progressRef.current = smoothProgress;
   reducedRef.current = reducedMotion;
-  paletteRef.current = palette;
+  variantRef.current = variant;
   yawRef.current = dragYaw;
+  loadCbRef.current = onLoadProgress;
+
+  useEffect(() => {
+    const gltf = gltfRef.current;
+    if (gltf) {
+      applyGltfVariant(gltf, variant.variantIndex);
+    }
+    if (accentSpotRef.current) {
+      accentSpotRef.current.color.set(variant.accent);
+    }
+  }, [variant]);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
-    const renderer = createSafeWebGLRenderer(el, { alpha: true, shadows: true, toneMappingExposure: 1.15 });
+    const renderer = createSafeWebGLRenderer(el, {
+      alpha: true,
+      shadows: true,
+      toneMappingExposure: 1.12,
+      fallbackVariant: 'kinetix',
+    });
     if (!renderer) {
+      loadCbRef.current?.(100);
       return mountAmbient2DFallback(el, 'kinetix');
     }
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, el.clientWidth / Math.max(1, el.clientHeight), 0.1, 40);
-    camera.position.set(0.3, 0.9, 5.4);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x333344, 0.95);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(35, el.clientWidth / Math.max(1, el.clientHeight), 0.1, 40);
+    camera.position.set(0.5, 1.1, 5.2);
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x2a2d38, 0.72);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfffaf0, 2.2);
-    key.position.set(4, 6, 4);
+    const key = new THREE.DirectionalLight(0xfffaf0, 2.0);
+    key.position.set(3.5, 5.5, 4.0);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 0.5;
+    key.shadow.camera.far = 18;
+    key.shadow.camera.left = -3;
+    key.shadow.camera.right = 3;
+    key.shadow.camera.top = 3;
+    key.shadow.camera.bottom = -3;
     scene.add(key);
 
-    const accentSpot = new THREE.PointLight(0xff4d00, 3.5, 14);
-    accentSpot.position.set(-3, 1.2, 2.5);
+    const accentSpot = new THREE.PointLight(new THREE.Color(variantRef.current.accent), 3.4, 14);
+    accentSpot.position.set(-2.8, 1.1, 2.2);
     scene.add(accentSpot);
+    accentSpotRef.current = accentSpot;
 
-    const rim = new THREE.DirectionalLight(0xdbeafe, 1.2);
-    rim.position.set(-4, 2, -4);
+    const rim = new THREE.DirectionalLight(0xdbeafe, 1.35);
+    rim.position.set(-3.8, 2.2, -3.5);
     scene.add(rim);
 
-    // Master Sneaker Root
+    // Subtle Shadow Catcher Pedestal Floor
+    const shadowCatcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 14),
+      new THREE.ShadowMaterial({ opacity: 0.24 })
+    );
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.y = -0.62;
+    shadowCatcher.receiveShadow = true;
+    scene.add(shadowCatcher);
+
+    // Sculpted minimal turntable base ring
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xff4d00,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+    });
+    const studioRing = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.22, 80), ringMat);
+    studioRing.rotation.x = -Math.PI / 2;
+    studioRing.position.y = -0.618;
+    scene.add(studioRing);
+
     const shoeRoot = new THREE.Group();
-    shoeRoot.rotation.y = -0.35;
     scene.add(shoeRoot);
 
-    // Materials updated smoothly when colourway changes
-    const upperMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(paletteRef.current.upper),
-      roughness: 0.62,
-      metalness: 0.08,
-    });
-    const soleMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(paletteRef.current.sole),
-      roughness: 0.38,
-      metalness: 0.12,
-    });
-    const accentMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(paletteRef.current.accent),
-      emissive: new THREE.Color(paletteRef.current.accent),
-      emissiveIntensity: 0.25,
-      roughness: 0.2,
-      metalness: 0.25,
-      clearcoat: 1.0,
-    });
-    const carbonMat = new THREE.MeshStandardMaterial({
-      color: 0x1b1d22,
-      roughness: 0.22,
-      metalness: 0.88,
-    });
+    let isDisposed = false;
+    const loader = new GLTFLoader();
+    loader.load(
+      '../models/MaterialsVariantsShoe.glb',
+      async (gltf) => {
+        if (isDisposed) return;
+        gltfRef.current = gltf;
 
-    // Layer 1: Outsole Tread Base
-    const outsoleGroup = new THREE.Group();
-    const outsoleShape = new THREE.Shape();
-    outsoleShape.moveTo(-1.35, -0.44);
-    outsoleShape.quadraticCurveTo(0, -0.52, 1.45, -0.34);
-    outsoleShape.quadraticCurveTo(1.75, 0, 1.45, 0.34);
-    outsoleShape.quadraticCurveTo(0, 0.52, -1.35, 0.44);
-    outsoleShape.quadraticCurveTo(-1.62, 0, -1.35, -0.44);
+        fitModelToStage(gltf.scene, 2.8, -0.58);
+        gltf.scene.rotation.y = -0.22;
+        gltf.scene.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+          }
+        });
 
-    const outsoleGeo = new THREE.ExtrudeGeometry(outsoleShape, {
-      depth: 0.11,
-      bevelEnabled: true,
-      bevelSize: 0.03,
-      bevelThickness: 0.03,
-      bevelSegments: 3,
-    });
-    outsoleGeo.rotateX(Math.PI / 2);
-    const outsoleMesh = new THREE.Mesh(outsoleGeo, soleMat);
-    outsoleMesh.position.y = -0.34;
-    outsoleMesh.castShadow = true;
-    outsoleGroup.add(outsoleMesh);
+        await applyGltfVariant(gltf, variantRef.current.variantIndex);
+        if (isDisposed) return;
 
-    // Grip traction blades
-    for (let i = -5; i <= 5; i++) {
-      const lug = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.72), accentMat);
-      lug.position.set(i * 0.24, -0.46, 0);
-      outsoleGroup.add(lug);
-    }
-    shoeRoot.add(outsoleGroup);
-
-    // Layer 2: Split Carbon Propulsion Plate
-    const plateGroup = new THREE.Group();
-    const plateCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-1.25, -0.22, 0),
-      new THREE.Vector3(-0.3, -0.14, 0),
-      new THREE.Vector3(0.45, -0.24, 0),
-      new THREE.Vector3(1.3, -0.21, 0),
-    ]);
-    const plateGeo = new THREE.TubeGeometry(plateCurve, 24, 0.14, 8, false);
-    plateGeo.scale(1, 0.24, 2.5);
-    const plateMesh = new THREE.Mesh(plateGeo, carbonMat);
-    plateMesh.castShadow = true;
-    plateGroup.add(plateMesh);
-    shoeRoot.add(plateGroup);
-
-    // Layer 3: Sculpted Cushion Midsole & Dual Air Pods
-    const midsoleGroup = new THREE.Group();
-    const midGeo = new THREE.ExtrudeGeometry(outsoleShape, {
-      depth: 0.2,
-      bevelEnabled: true,
-      bevelSize: 0.05,
-      bevelThickness: 0.05,
-      bevelSegments: 4,
-    });
-    midGeo.rotateX(Math.PI / 2);
-    midGeo.scale(0.97, 1, 0.94);
-    const midMesh = new THREE.Mesh(midGeo, soleMat);
-    midMesh.position.y = 0.02;
-    midMesh.castShadow = true;
-    midsoleGroup.add(midMesh);
-
-    [-0.78, 0.62].forEach((xPos, idx) => {
-      const pod = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, idx === 0 ? 0.35 : 0.24, 8, 16), accentMat);
-      pod.rotation.x = Math.PI / 2;
-      pod.position.set(xPos, -0.09, 0);
-      pod.scale.set(1.3, 1.8, 0.9);
-      midsoleGroup.add(pod);
-    });
-    shoeRoot.add(midsoleGroup);
-
-    // Layer 4: Knit Upper, Heel Counter, Ankle Collar & Dynamic Laces
-    const upperGroup = new THREE.Group();
-    const upperProfile = new THREE.Shape();
-    upperProfile.moveTo(-1.35, 0.04);
-    upperProfile.lineTo(1.42, 0.04);
-    upperProfile.quadraticCurveTo(1.56, 0.22, 1.15, 0.36);
-    upperProfile.lineTo(0.28, 0.66);
-    upperProfile.quadraticCurveTo(-0.2, 0.95, -0.68, 0.92);
-    upperProfile.quadraticCurveTo(-1.05, 0.88, -1.28, 0.45);
-    upperProfile.closePath();
-
-    const upperGeo = new THREE.ExtrudeGeometry(upperProfile, {
-      depth: 0.72,
-      bevelEnabled: true,
-      bevelSize: 0.14,
-      bevelThickness: 0.12,
-      bevelSegments: 5,
-    });
-    upperGeo.translate(0, 0, -0.36);
-    const upperMesh = new THREE.Mesh(upperGeo, upperMat);
-    upperMesh.castShadow = true;
-    upperGroup.add(upperMesh);
-
-    // Sculpted Heel Stabilizer Clip
-    const heelClip = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 12, 24, Math.PI), accentMat);
-    heelClip.rotation.x = Math.PI / 2;
-    heelClip.rotation.z = Math.PI / 2;
-    heelClip.position.set(-1.12, 0.25, 0);
-    upperGroup.add(heelClip);
-
-    // Sleek Speed Vector Ribbons on both flanks
-    [-0.49, 0.49].forEach((zSide) => {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 0.04), accentMat);
-      fin.position.set(-0.08, 0.32, zSide);
-      fin.rotation.z = -0.16;
-      upperGroup.add(fin);
-    });
-
-    // Dynamic Lace Bars
-    for (let k = 0; k < 5; k++) {
-      const lace = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 8), accentMat);
-      lace.rotation.x = Math.PI / 2;
-      lace.position.set(0.18 + k * 0.17, 0.68 - k * 0.08, 0);
-      upperGroup.add(lace);
-    }
-    shoeRoot.add(upperGroup);
-
-    // Soft Shadow Catcher Pedestal Disc
-    const floor = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.4, 2.5, 0.06, 48),
-      new THREE.MeshStandardMaterial({ color: 0x222226, roughness: 0.7, metalness: 0.15, transparent: true, opacity: 0.32 })
+        shoeRoot.add(gltf.scene);
+        loadCbRef.current?.(100);
+      },
+      (evt) => {
+        if (evt.total > 0) {
+          loadCbRef.current?.(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+        }
+      },
+      () => {
+        loadCbRef.current?.(100);
+      }
     );
-    floor.position.y = -0.78;
-    floor.receiveShadow = true;
-    scene.add(floor);
 
     const onResize = () => {
-      if (!el) return;
-      camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
+      const w = el.clientWidth;
+      const h = Math.max(1, el.clientHeight);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(el.clientWidth, el.clientHeight);
+      renderer.setSize(w, h);
     };
     window.addEventListener('resize', onResize);
 
     const clock = new THREE.Clock();
-    const cUpper = new THREE.Color();
-    const cSole = new THREE.Color();
-    const cAccent = new THREE.Color();
-    let rafId = 0;
+    let raf = 0;
+    const camTarget = new THREE.Vector3();
+    const lookTarget = new THREE.Vector3();
 
     const animate = () => {
-      const t = reducedRef.current ? 0 : clock.getElapsedTime();
-      const s = progressRef.current;
+      raf = requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+      const p = progressRef.current;
+      const reduce = reducedRef.current;
+      const isMobile = el.clientWidth < 768;
 
-      cUpper.set(paletteRef.current.upper);
-      cSole.set(paletteRef.current.sole);
-      cAccent.set(paletteRef.current.accent);
+      const tMacro = smoothstep(0.24, 0.56, p);
+      const tStudio = smoothstep(0.62, 0.92, p);
 
-      upperMat.color.lerp(cUpper, 0.12);
-      soleMat.color.lerp(cSole, 0.12);
-      accentMat.color.lerp(cAccent, 0.12);
-      accentMat.emissive.lerp(cAccent, 0.12);
-      accentSpot.color.lerp(cAccent, 0.12);
+      const floatY = reduce ? 0 : Math.sin(elapsed * 1.45) * 0.04;
+      shoeRoot.position.y = floatY;
 
-      // Exploded architecture peak smoothly between s=0.22 and s=0.72
-      const explode = Math.sin(Math.max(0, Math.min(1, (s - 0.16) / 0.62)) * Math.PI);
+      const desiredYaw =
+        (reduce ? 0.25 : 0.25 + Math.sin(elapsed * 0.42) * 0.16) +
+        tMacro * 1.65 +
+        tStudio * 0.85 +
+        yawRef.current;
+      shoeRoot.rotation.y += (desiredYaw - shoeRoot.rotation.y) * Math.min(1, dt * 8);
+      shoeRoot.rotation.z = THREE.MathUtils.lerp(shoeRoot.rotation.z, tMacro * (1 - tStudio) * 0.14, Math.min(1, dt * 6));
 
-      outsoleGroup.position.y = -explode * 0.72;
-      plateGroup.position.y = -explode * 0.25;
-      midsoleGroup.position.y = explode * 0.24;
-      upperGroup.position.y = explode * 0.78;
+      ringMat.color.set(variantRef.current.accent);
 
-      // Floating organic breath + drag yaw + scroll orbit
-      shoeRoot.position.y = Math.sin(t * 1.4) * 0.05 + 0.05;
-      shoeRoot.rotation.y = -0.45 + s * Math.PI * 1.35 + yawRef.current + (reducedRef.current ? 0 : t * 0.14);
-      shoeRoot.rotation.x = 0.08 + explode * 0.16;
-      shoeRoot.rotation.z = -0.06 + Math.sin(s * Math.PI) * 0.08;
+      // Clean responsive framing: portrait mobile pushes shoe cleanly into open vertical half
+      const distBoost = isMobile ? 1.24 : 1.0;
+      if (p < 0.26) {
+        camTarget.set(isMobile ? 0.15 : -0.65, isMobile ? 0.92 : 0.72, 4.75 * distBoost);
+        lookTarget.set(isMobile ? 0 : -0.45, isMobile ? 0.28 : 0.02, 0);
+      } else if (p < 0.62) {
+        const mix = tMacro;
+        camTarget.set(
+          THREE.MathUtils.lerp(0.2, 2.2 * distBoost, mix),
+          THREE.MathUtils.lerp(0.85, 0.52, mix),
+          THREE.MathUtils.lerp(4.6 * distBoost, 2.95 * distBoost, mix)
+        );
+        lookTarget.set(isMobile ? 0 : 0.35 * mix, isMobile ? -0.1 : 0.06, 0);
+      } else {
+        const mix = tStudio;
+        camTarget.set(
+          THREE.MathUtils.lerp(2.0, isMobile ? 0.2 : 1.45, mix),
+          THREE.MathUtils.lerp(0.6, isMobile ? 1.05 : 0.85, mix),
+          THREE.MathUtils.lerp(3.1 * distBoost, 4.55 * distBoost, mix)
+        );
+        lookTarget.set(isMobile ? 0 : 0.62 * mix, isMobile ? -0.25 : 0.05, 0);
+      }
 
-      // Shift horizontally cleanly for split engineering panel
-      const offsetX = s > 0.65 ? -((s - 0.65) / 0.35) * 0.7 : 0;
-      camera.position.set(offsetX * 0.5, 0.85 + explode * 0.25, 5.4 - explode * 0.45);
-      camera.lookAt(offsetX, 0.05, 0);
+      camera.position.lerp(camTarget, Math.min(1, dt * 4.5));
+      camera.lookAt(lookTarget);
 
       renderer.render(scene, camera);
-      rafId = requestAnimationFrame(animate);
     };
-    rafId = requestAnimationFrame(animate);
+    animate();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      isDisposed = true;
+      cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
-      outsoleGeo.dispose();
-      plateGeo.dispose();
-      midGeo.dispose();
-      upperGeo.dispose();
-      upperMat.dispose();
-      soleMat.dispose();
-      accentMat.dispose();
-      carbonMat.dispose();
+      envRT.dispose();
       renderer.dispose();
+      disposeHostFallback(el);
       if (renderer.domElement.parentNode === el) {
         el.removeChild(renderer.domElement);
       }
     };
   }, []);
 
-  return <div ref={containerRef} aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none" />;
+  return <div ref={containerRef} className="fixed inset-0 z-0" aria-hidden="true" />;
 };

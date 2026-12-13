@@ -1,5 +1,79 @@
 export type FallbackVariant = 'hub' | 'lumina' | 'vanguard' | 'solstice' | 'aegis' | 'kinetix';
 
+const imageCache = new Map<string, HTMLImageElement | 'loading' | 'error'>();
+
+function resolveRefUrl(filename: string): string {
+  if (typeof window === 'undefined') return `./refs/${filename}`;
+  const isSubsite = /\/(lumina-grid|vanguard-motors|solstice-atelier|aegis-vault|kinetix-footwear)(\/|$)/.test(
+    window.location.pathname
+  );
+  return `${isSubsite ? '../refs/' : './refs/'}${filename}`;
+}
+
+function getCachedRefImage(filename: string, onReady?: () => void): HTMLImageElement | null {
+  const url = resolveRefUrl(filename);
+  const existing = imageCache.get(url);
+  if (existing && existing !== 'loading' && existing !== 'error') {
+    return existing;
+  }
+  if (existing === 'loading' || existing === 'error') {
+    return null;
+  }
+  imageCache.set(url, 'loading');
+  const img = new Image();
+  img.onload = () => {
+    imageCache.set(url, img);
+    onReady?.();
+  };
+  img.onerror = () => {
+    imageCache.set(url, 'error');
+  };
+  img.src = url;
+  return null;
+}
+
+function drawVignettedCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  bgHex: string
+): void {
+  const iw = img.naturalWidth || 1;
+  const ih = img.naturalHeight || 1;
+  const scale = Math.max(dw / iw, dh / ih);
+  const sw = dw / scale;
+  const sh = dh / scale;
+  const sx = (iw - sw) * 0.5;
+  const sy = (ih - sh) * 0.5;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(dx, dy, dw, dh);
+  ctx.clip();
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+
+  // Soft perimeter fade into studio background
+  const hFade = ctx.createLinearGradient(dx, 0, dx + dw, 0);
+  hFade.addColorStop(0, bgHex);
+  hFade.addColorStop(0.22, 'transparent');
+  hFade.addColorStop(0.88, 'transparent');
+  hFade.addColorStop(1, bgHex);
+  ctx.fillStyle = hFade;
+  ctx.fillRect(dx, dy, dw, dh);
+
+  const vFade = ctx.createLinearGradient(0, dy, 0, dy + dh);
+  vFade.addColorStop(0, bgHex);
+  vFade.addColorStop(0.2, 'transparent');
+  vFade.addColorStop(0.85, 'transparent');
+  vFade.addColorStop(1, bgHex);
+  ctx.fillStyle = vFade;
+  ctx.fillRect(dx, dy, dw, dh);
+  ctx.restore();
+}
+
 function drawHub(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.fillStyle = '#07080d';
   ctx.fillRect(0, 0, w, h);
@@ -11,7 +85,6 @@ function drawHub(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Orbital constellation wave
   const cx = w * 0.74;
   const cy = h * 0.4;
   for (let i = 0; i < 160; i++) {
@@ -37,7 +110,6 @@ function drawLumina(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Sculpted glowing gold energy fibres sweeping from right horizon
   const ox = w * 0.96;
   const oy = h * 0.46;
   for (let i = 0; i < 64; i++) {
@@ -62,228 +134,240 @@ function drawLumina(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   }
 }
 
-function drawVanguard(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = '#08090c';
+function drawVanguard(ctx: CanvasRenderingContext2D, w: number, h: number, onReady?: () => void): void {
+  const bg = '#08090c';
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  const g = ctx.createRadialGradient(w * 0.68, h * 0.58, 20, w * 0.68, h * 0.58, w * 0.45);
-  g.addColorStop(0, 'rgba(217, 43, 58, 0.26)');
+  const isDesktop = w >= 768;
+  const g = ctx.createRadialGradient(
+    isDesktop ? w * 0.66 : w * 0.5,
+    isDesktop ? h * 0.55 : h * 0.72,
+    20,
+    isDesktop ? w * 0.66 : w * 0.5,
+    isDesktop ? h * 0.55 : h * 0.72,
+    Math.max(w, h) * 0.5
+  );
+  g.addColorStop(0, 'rgba(217, 43, 58, 0.22)');
+  g.addColorStop(0.55, 'rgba(30, 41, 59, 0.14)');
   g.addColorStop(1, 'transparent');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Floor horizon perspective lines
-  const fy = h * 0.72;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.lineWidth = 1;
-  for (let i = -8; i <= 8; i++) {
-    ctx.beginPath();
-    ctx.moveTo(w * 0.66 + i * 28, fy - 40);
-    ctx.lineTo(w * 0.66 + i * 110, h);
-    ctx.stroke();
+  const img = getCachedRefImage('car-concept.jpg', onReady);
+  if (img) {
+    if (isDesktop) {
+      drawVignettedCoverImage(ctx, img, w * 0.24, h * 0.08, w * 0.76, h * 0.88, bg);
+    } else {
+      drawVignettedCoverImage(ctx, img, 0, h * 0.44, w, h * 0.52, bg);
+    }
+    return;
   }
 
-  // Sleek aerodynamic coupe wireframe + glowing crimson airflow ribbons
-  const cx = w * 0.66;
-  const cy = h * 0.6;
-  const sc = Math.min(w, h) * 0.0036;
-
-  // Airflow streamlines
-  [-24, -10, 4].forEach((off, idx) => {
-    ctx.strokeStyle = `rgba(248, 113, 113, ${0.42 - idx * 0.08})`;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cx - 175 * sc, cy + (10 + off) * sc);
-    ctx.bezierCurveTo(cx - 80 * sc, cy - (75 - off) * sc, cx + 60 * sc, cy - (85 - off) * sc, cx + 185 * sc, cy - (25 - off) * sc);
-    ctx.stroke();
-  });
-
-  // Coupe body silhouette
-  ctx.fillStyle = 'rgba(217, 43, 58, 0.22)';
-  ctx.strokeStyle = '#d92b3a';
-  ctx.lineWidth = 2.2;
+  // Minimal studio key-light horizon arc while reference image decodes
+  const fy = isDesktop ? h * 0.74 : h * 0.78;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(cx - 145 * sc, cy + 28 * sc);
-  ctx.lineTo(cx - 135 * sc, cy - 2 * sc);
-  ctx.quadraticCurveTo(cx - 70 * sc, cy - 26 * sc, cx - 20 * sc, cy - 54 * sc);
-  ctx.quadraticCurveTo(cx + 35 * sc, cy - 58 * sc, cx + 115 * sc, cy - 18 * sc);
-  ctx.lineTo(cx + 148 * sc, cy - 10 * sc);
-  ctx.lineTo(cx + 142 * sc, cy + 28 * sc);
-  ctx.closePath();
-  ctx.fill();
+  ctx.moveTo(w * 0.15, fy);
+  ctx.quadraticCurveTo(w * 0.55, fy - 42, w * 0.92, fy);
   ctx.stroke();
-
-  // Wheels + glowing brake calipers
-  [-86, 84].forEach((wx) => {
-    const x = cx + wx * sc;
-    const y = cy + 28 * sc;
-    ctx.fillStyle = '#0c0d12';
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(x, y, 24 * sc, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#d92b3a';
-    ctx.beginPath();
-    ctx.arc(x, y, 12 * sc, -0.5, 1.4);
-    ctx.stroke();
-  });
 }
 
 function drawSolstice(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.fillStyle = '#ede3d8';
   ctx.fillRect(0, 0, w, h);
 
-  // Warm sun wash
-  const g = ctx.createRadialGradient(w * 0.5, h * 0.56, 30, w * 0.5, h * 0.56, w * 0.48);
-  g.addColorStop(0, 'rgba(192, 122, 88, 0.24)');
+  const isDesktop = w >= 768;
+  const sunX = isDesktop ? w * 0.64 : w * 0.5;
+  const sunY = isDesktop ? h * 0.36 : h * 0.62;
+
+  const g = ctx.createRadialGradient(sunX, sunY, 20, sunX, sunY, Math.max(w, h) * 0.52);
+  g.addColorStop(0, 'rgba(255, 224, 184, 0.72)');
+  g.addColorStop(0.45, 'rgba(192, 122, 88, 0.18)');
   g.addColorStop(1, 'transparent');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Ocean horizon band
-  const hy = h * 0.72;
-  ctx.fillStyle = 'rgba(58, 90, 96, 0.18)';
+  // Mediterranean ocean shimmer plane
+  const hy = isDesktop ? h * 0.68 : h * 0.74;
+  const seaGrad = ctx.createLinearGradient(0, hy, 0, h);
+  seaGrad.addColorStop(0, 'rgba(58, 90, 96, 0.26)');
+  seaGrad.addColorStop(1, 'rgba(42, 69, 75, 0.42)');
+  ctx.fillStyle = seaGrad;
   ctx.fillRect(0, hy, w, h - hy);
 
-  // Isometric cantilevered travertine pavilion & basalt cliff slabs
-  const cx = w * 0.44;
-  const cy = h * 0.67;
-  const sc = Math.min(w, h) * 0.0034;
-
-  // Basalt terrace plinth
-  ctx.fillStyle = '#3a4a4f';
-  ctx.fillRect(cx - 170 * sc, cy + 16 * sc, 340 * sc, 24 * sc);
-  ctx.fillStyle = '#e4d7c8';
-  ctx.strokeStyle = '#1c1917';
-  ctx.lineWidth = 1.5;
-  ctx.fillRect(cx - 150 * sc, cy - 2 * sc, 300 * sc, 18 * sc);
-  ctx.strokeRect(cx - 150 * sc, cy - 2 * sc, 300 * sc, 18 * sc);
-
-  // Terracotta feature core & timber louver colonnade
-  ctx.fillStyle = '#c07a58';
-  ctx.fillRect(cx - 115 * sc, cy - 76 * sc, 165 * sc, 74 * sc);
-  ctx.fillStyle = 'rgba(163, 194, 199, 0.55)';
-  ctx.fillRect(cx + 15 * sc, cy - 76 * sc, 95 * sc, 74 * sc);
-  for (let i = 0; i < 9; i++) {
-    ctx.fillStyle = '#6f4b32';
-    ctx.fillRect(cx - 110 * sc + i * 18 * sc, cy - 76 * sc, 4 * sc, 74 * sc);
+  // Subtle sunlit water ripples
+  ctx.strokeStyle = 'rgba(255, 244, 226, 0.38)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 14; i++) {
+    const ry = hy + 8 + i * ((h - hy) / 15);
+    const rw = w * (0.28 - i * 0.012);
+    ctx.beginPath();
+    ctx.moveTo(sunX - rw, ry);
+    ctx.lineTo(sunX + rw, ry);
+    ctx.stroke();
   }
 
-  // Cantilevered upper slab
-  ctx.fillStyle = '#e4d7c8';
-  ctx.fillRect(cx - 140 * sc, cy - 92 * sc, 290 * sc, 16 * sc);
-  ctx.strokeRect(cx - 140 * sc, cy - 92 * sc, 290 * sc, 16 * sc);
+  // Architectural perspective pavilion rendered purely via tone & soft cast shadow (zero ink outlines)
+  const cx = isDesktop ? w * 0.62 : w * 0.5;
+  const cy = isDesktop ? h * 0.65 : h * 0.72;
+  const sc = Math.min(w, h) * (isDesktop ? 0.0033 : 0.0029);
 
-  // Infinity reflection pool plane
-  ctx.fillStyle = '#3a5a60';
-  ctx.fillRect(cx + 10 * sc, cy - 2 * sc, 145 * sc, 10 * sc);
+  // Soft cast shadow on plinth
+  ctx.fillStyle = 'rgba(44, 34, 28, 0.14)';
+  ctx.beginPath();
+  ctx.ellipse(cx + 12 * sc, cy + 20 * sc, 165 * sc, 22 * sc, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Basalt stone plinth
+  ctx.fillStyle = '#3a4a4f';
+  ctx.fillRect(cx - 156 * sc, cy + 4 * sc, 312 * sc, 18 * sc);
+
+  // Travertine podium
+  ctx.fillStyle = '#e7dccf';
+  ctx.fillRect(cx - 142 * sc, cy - 10 * sc, 284 * sc, 14 * sc);
+
+  // Warm recessed glazing & terracotta wing
+  ctx.fillStyle = '#be7756';
+  ctx.fillRect(cx - 112 * sc, cy - 78 * sc, 128 * sc, 68 * sc);
+  ctx.fillStyle = 'rgba(130, 170, 178, 0.52)';
+  ctx.fillRect(cx + 16 * sc, cy - 78 * sc, 108 * sc, 68 * sc);
+
+  // Timber brise-soleil rhythm
+  for (let i = 0; i < 10; i++) {
+    ctx.fillStyle = '#6f4b32';
+    ctx.fillRect(cx - 106 * sc + i * 13 * sc, cy - 78 * sc, 3.2 * sc, 68 * sc);
+  }
+
+  // Sharp cantilevered flat roof slab with underside shadow
+  ctx.fillStyle = '#d3c4b4';
+  ctx.fillRect(cx - 150 * sc, cy - 82 * sc, 300 * sc, 5 * sc);
+  ctx.fillStyle = '#efe6dc';
+  ctx.fillRect(cx - 154 * sc, cy - 92 * sc, 308 * sc, 11 * sc);
 }
 
 function drawAegis(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = '#090a14';
+  ctx.fillStyle = '#070812';
   ctx.fillRect(0, 0, w, h);
 
-  const cx = w * 0.72;
-  const cy = h * 0.5;
-  const rBase = Math.min(w, h) * 0.34;
+  const isDesktop = w >= 768;
+  const cx = isDesktop ? w * 0.68 : w * 0.5;
+  const cy = isDesktop ? h * 0.5 : h * 0.34;
+  const rBase = Math.min(w, h) * (isDesktop ? 0.36 : 0.28);
 
-  const g = ctx.createRadialGradient(cx, cy, 15, cx, cy, rBase * 1.4);
-  g.addColorStop(0, 'rgba(123, 140, 222, 0.34)');
-  g.addColorStop(0.55, 'rgba(52, 211, 153, 0.14)');
+  const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, rBase * 1.65);
+  g.addColorStop(0, 'rgba(99, 102, 241, 0.28)');
+  g.addColorStop(0.5, 'rgba(52, 211, 153, 0.12)');
   g.addColorStop(1, 'transparent');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Three concentric tilted orbital cryptographic rings
-  [
-    { rx: 1.0, ry: 0.44, rot: -0.38, col: 'rgba(123, 140, 222, 0.7)' },
-    { rx: 0.82, ry: 0.36, rot: 0.48, col: 'rgba(52, 211, 153, 0.65)' },
-    { rx: 0.64, ry: 0.28, rot: -0.12, col: 'rgba(167, 139, 250, 0.7)' },
-  ].forEach((ring) => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(ring.rot);
-    ctx.strokeStyle = ring.col;
-    ctx.lineWidth = 2;
+  // Sculpted obsidian-indigo topographic surface waves (mimics vertex displacement GLSL canopy)
+  const waveBaseY = isDesktop ? h * 0.58 : h * 0.38;
+  for (let row = 0; row < 28; row++) {
+    const t = row / 27;
+    ctx.strokeStyle = `rgba(${105 + Math.round(t * 45)}, ${128 + Math.round(t * 60)}, 240, ${0.08 + (1 - Math.abs(t - 0.5) * 2) * 0.22})`;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.ellipse(0, 0, rBase * ring.rx, rBase * ring.ry, 0, 0, Math.PI * 2);
+    for (let x = 0; x <= w; x += 24) {
+      const nx = (x - cx) / Math.max(w * 0.35, 1);
+      const disp = Math.sin(nx * 2.8 + t * 4.2) * 24 + Math.cos(nx * 1.4 - t * 2.5) * 16;
+      const y = waveBaseY + (t - 0.5) * (isDesktop ? 220 : 120) + disp;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
     ctx.stroke();
-    ctx.restore();
-  });
+  }
 
-  // Faceted central ceramic prism
-  const pr = rBase * 0.32;
-  ctx.fillStyle = 'rgba(239, 242, 250, 0.18)';
-  ctx.strokeStyle = '#e2e8f0';
-  ctx.lineWidth = 2;
+  // Clean faceted crystal prism core (no clipart ring stacks)
+  const pr = rBase * 0.36;
+  const prismGrad = ctx.createLinearGradient(cx - pr, cy - pr, cx + pr, cy + pr);
+  prismGrad.addColorStop(0, 'rgba(224, 231, 255, 0.42)');
+  prismGrad.addColorStop(0.5, 'rgba(123, 140, 222, 0.24)');
+  prismGrad.addColorStop(1, 'rgba(52, 211, 153, 0.26)');
+
+  ctx.fillStyle = prismGrad;
   ctx.beginPath();
   ctx.moveTo(cx, cy - pr);
-  ctx.lineTo(cx + pr * 0.85, cy);
-  ctx.lineTo(cx, cy + pr);
-  ctx.lineTo(cx - pr * 0.85, cy);
+  ctx.lineTo(cx + pr * 0.82, cy - pr * 0.15);
+  ctx.lineTo(cx + pr * 0.45, cy + pr * 0.88);
+  ctx.lineTo(cx - pr * 0.45, cy + pr * 0.88);
+  ctx.lineTo(cx - pr * 0.82, cy - pr * 0.15);
   ctx.closePath();
   ctx.fill();
+
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Crisp inner refraction ridge
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - pr);
+  ctx.lineTo(cx, cy + pr * 0.88);
+  ctx.moveTo(cx - pr * 0.82, cy - pr * 0.15);
+  ctx.lineTo(cx + pr * 0.82, cy - pr * 0.15);
   ctx.stroke();
 }
 
-function drawKinetix(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.clearRect(0, 0, w, h);
-  const cx = w * 0.68;
-  const cy = h * 0.52;
-  const sc = Math.min(w, h) * 0.0036;
+function drawKinetix(ctx: CanvasRenderingContext2D, w: number, h: number, onReady?: () => void): void {
+  const bg = '#f4f4f0';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
 
-  const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, w * 0.4);
-  g.addColorStop(0, 'rgba(255, 77, 0, 0.16)');
+  const isDesktop = w >= 768;
+  const g = ctx.createRadialGradient(
+    isDesktop ? w * 0.68 : w * 0.5,
+    isDesktop ? h * 0.52 : h * 0.72,
+    20,
+    isDesktop ? w * 0.68 : w * 0.5,
+    isDesktop ? h * 0.52 : h * 0.72,
+    Math.max(w, h) * 0.48
+  );
+  g.addColorStop(0, 'rgba(255, 77, 0, 0.12)');
   g.addColorStop(1, 'transparent');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Exploded 4-layer kinetic sneaker architecture diagram
-  // 1. Outsole
-  ctx.fillStyle = '#18181b';
-  ctx.fillRect(cx - 115 * sc, cy + 56 * sc, 230 * sc, 18 * sc);
-  // 2. Carbon Torsion Plate
-  ctx.fillStyle = '#ff4d00';
+  const img = getCachedRefImage('shoe-variants.png', onReady);
+  if (img) {
+    if (isDesktop) {
+      drawVignettedCoverImage(ctx, img, w * 0.36, h * 0.12, w * 0.6, h * 0.76, bg);
+    } else {
+      drawVignettedCoverImage(ctx, img, w * 0.06, h * 0.52, w * 0.88, h * 0.4, bg);
+    }
+    return;
+  }
+
+  // Clean subtle pedestal shadow while reference PNG decodes
+  const cx = isDesktop ? w * 0.68 : w * 0.5;
+  const cy = isDesktop ? h * 0.66 : h * 0.76;
+  ctx.fillStyle = 'rgba(17, 17, 17, 0.08)';
   ctx.beginPath();
-  ctx.moveTo(cx - 105 * sc, cy + 30 * sc);
-  ctx.quadraticCurveTo(cx, cy + 12 * sc, cx + 108 * sc, cy + 28 * sc);
-  ctx.lineTo(cx + 108 * sc, cy + 37 * sc);
-  ctx.quadraticCurveTo(cx, cy + 21 * sc, cx - 105 * sc, cy + 39 * sc);
-  ctx.closePath();
+  ctx.ellipse(cx, cy, Math.min(w, h) * 0.24, Math.min(w, h) * 0.04, 0, 0, Math.PI * 2);
   ctx.fill();
-  // 3. Cushion Core + Pods
-  ctx.fillStyle = '#d4d4d8';
-  ctx.strokeStyle = '#18181b';
-  ctx.lineWidth = 1.6;
-  ctx.fillRect(cx - 110 * sc, cy - 8 * sc, 220 * sc, 24 * sc);
-  ctx.strokeRect(cx - 110 * sc, cy - 8 * sc, 220 * sc, 24 * sc);
-  // 4. Upper Shell
-  ctx.fillStyle = '#e4e4e7';
-  ctx.beginPath();
-  ctx.moveTo(cx - 108 * sc, cy - 24 * sc);
-  ctx.lineTo(cx + 105 * sc, cy - 24 * sc);
-  ctx.quadraticCurveTo(cx + 85 * sc, cy - 52 * sc, cx + 15 * sc, cy - 66 * sc);
-  ctx.quadraticCurveTo(cx - 45 * sc, cy - 95 * sc, cx - 88 * sc, cy - 80 * sc);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
 }
 
-export function drawFallbackScene(variant: FallbackVariant, ctx: CanvasRenderingContext2D, w: number, h: number): void {
+export function drawFallbackScene(
+  variant: FallbackVariant,
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  onReady?: () => void
+): void {
   switch (variant) {
     case 'hub':
       return drawHub(ctx, w, h);
     case 'lumina':
       return drawLumina(ctx, w, h);
     case 'vanguard':
-      return drawVanguard(ctx, w, h);
+      return drawVanguard(ctx, w, h, onReady);
     case 'solstice':
       return drawSolstice(ctx, w, h);
     case 'aegis':
       return drawAegis(ctx, w, h);
     case 'kinetix':
-      return drawKinetix(ctx, w, h);
+      return drawKinetix(ctx, w, h, onReady);
   }
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { createSafeWebGLRenderer, mountAmbient2DFallback } from '../../shared/safeRenderer';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createSafeWebGLRenderer, disposeHostFallback, mountAmbient2DFallback } from '../../shared/safeRenderer';
 
 export type DefenseMode = 'enclave' | 'mesh' | 'pqc';
 
@@ -15,6 +16,48 @@ const MODE_COLOR: Record<DefenseMode, number> = {
   mesh: 0x34d399,
   pqc: 0xa78bfa,
 };
+
+const waveVertexShader = /* glsl */ `
+  uniform float uTime;
+  uniform float uProgress;
+  varying vec2 vUv;
+  varying float vElevation;
+  varying vec3 vNormalDir;
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    float waveA = sin(pos.x * 0.42 + uTime * 0.72 + uProgress * 2.5) * 0.42;
+    float waveB = cos(pos.y * 0.36 - uTime * 0.55) * 0.34;
+    float ripple = sin(length(pos.xy) * 0.55 - uTime * 0.9) * 0.18;
+    float elev = waveA + waveB + ripple;
+    pos.z += elev;
+
+    float dx = cos(pos.x * 0.42 + uTime * 0.72 + uProgress * 2.5) * 0.18;
+    float dy = -sin(pos.y * 0.36 - uTime * 0.55) * 0.12;
+    vElevation = elev;
+    vNormalDir = normalize(normalMatrix * vec3(-dx, -dy, 1.0));
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+const waveFragmentShader = /* glsl */ `
+  uniform vec3 uAccentColor;
+  varying vec2 vUv;
+  varying float vElevation;
+  varying vec3 vNormalDir;
+  void main() {
+    float ridge = smoothstep(-0.25, 0.78, vElevation);
+    float fres = pow(1.0 - max(0.0, abs(vNormalDir.z)), 2.2);
+    float distEdge = smoothstep(0.55, 0.08, length(vUv - vec2(0.5)));
+
+    vec3 obsidian = vec3(0.03, 0.035, 0.075);
+    vec3 silkGlow = mix(obsidian, uAccentColor, ridge * 0.42 + fres * 0.48);
+    float contour = smoothstep(0.03, 0.0, abs(fract(vElevation * 4.0) - 0.5));
+    vec3 color = silkGlow + uAccentColor * contour * 0.16;
+
+    gl_FragColor = vec4(color, distEdge * 0.88);
+  }
+`;
 
 export const AegisVaultCanvas: React.FC<AegisVaultCanvasProps> = ({
   smoothProgress,
@@ -34,96 +77,122 @@ export const AegisVaultCanvas: React.FC<AegisVaultCanvasProps> = ({
     const el = containerRef.current;
     if (!el) return;
 
-    const renderer = createSafeWebGLRenderer(el, { clearColor: 0x090a14, toneMappingExposure: 1.1 });
+    const renderer = createSafeWebGLRenderer(el, {
+      clearColor: 0x070812,
+      toneMappingExposure: 1.18,
+      fallbackVariant: 'aegis',
+    });
     if (!renderer) {
       return mountAmbient2DFallback(el, 'aegis');
     }
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x090a14, 0.085);
 
-    const camera = new THREE.PerspectiveCamera(40, el.clientWidth / Math.max(1, el.clientHeight), 0.1, 45);
-    camera.position.set(0, 0.3, 6.2);
+    // RoomEnvironment studio reflections for crystal refraction
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    roomEnv.dispose();
+    pmrem.dispose();
 
-    // Calm studio lighting
-    const ambient = new THREE.AmbientLight(0xdbe2ff, 0.55);
-    scene.add(ambient);
+    const camera = new THREE.PerspectiveCamera(40, el.clientWidth / Math.max(1, el.clientHeight), 0.1, 60);
+    let isMobile = el.clientWidth < 768;
 
-    const keyLight = new THREE.DirectionalLight(0xeef2ff, 2.1);
-    keyLight.position.set(3.5, 5, 4);
+    const hemi = new THREE.HemisphereLight(0xeef2ff, 0x0b0e1e, 0.65);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    keyLight.position.set(4, 6, 4);
     scene.add(keyLight);
 
-    const rimLight = new THREE.PointLight(0x7b8cde, 5, 16);
-    rimLight.position.set(-3.2, -1.5, 2.8);
+    const rimLight = new THREE.PointLight(MODE_COLOR[modeRef.current], 4.8, 18);
+    rimLight.position.set(-3.2, -1.2, 2.8);
     scene.add(rimLight);
 
-    const accentLight = new THREE.PointLight(0x34d399, 3.2, 14);
-    accentLight.position.set(2.8, 1.8, -2.0);
+    const accentLight = new THREE.PointLight(0x34d399, 3.0, 14);
+    accentLight.position.set(2.8, 2.0, -2.2);
     scene.add(accentLight);
 
-    const vaultGroup = new THREE.Group();
-    scene.add(vaultGroup);
-
-    // Ceramic faceted shield core
-    const coreGeo = new THREE.OctahedronGeometry(0.95, 1);
-    const coreMat = new THREE.MeshPhysicalMaterial({
-      color: 0xeff2fa,
-      roughness: 0.18,
-      metalness: 0.15,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.12,
-      flatShading: true,
+    // GLSL Vertex-Displaced Obsidian Silk Wave Canopy
+    const waveUniforms = {
+      uTime: { value: 0 },
+      uProgress: { value: 0 },
+      uAccentColor: { value: new THREE.Color(MODE_COLOR[modeRef.current]) },
+    };
+    const waveGeo = new THREE.PlaneGeometry(24, 24, 80, 80);
+    const waveMat = new THREE.ShaderMaterial({
+      vertexShader: waveVertexShader,
+      fragmentShader: waveFragmentShader,
+      uniforms: waveUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    vaultGroup.add(coreMesh);
+    const waveMesh = new THREE.Mesh(waveGeo, waveMat);
+    waveMesh.position.set(0, -1.35, -1.8);
+    waveMesh.rotation.x = -Math.PI * 0.38;
+    scene.add(waveMesh);
 
-    const cageGeo = new THREE.IcosahedronGeometry(1.18, 1);
-    const cageMat = new THREE.MeshBasicMaterial({
-      color: 0x7b8cde,
+    // Multi-Layered Refractive Crystal Shield Monolith
+    const shieldGroup = new THREE.Group();
+    scene.add(shieldGroup);
+
+    const outerCrystalGeo = new THREE.OctahedronGeometry(1.18, 0);
+    const outerCrystalMat = new THREE.MeshPhysicalMaterial({
+      color: 0xeef2ff,
+      transmission: 0.78,
+      ior: 1.48,
+      thickness: 1.25,
+      roughness: 0.06,
+      metalness: 0.04,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.35,
+    });
+    const outerCrystal = new THREE.Mesh(outerCrystalGeo, outerCrystalMat);
+    outerCrystal.scale.set(0.95, 1.24, 0.95);
+    shieldGroup.add(outerCrystal);
+
+    const innerPrismGeo = new THREE.OctahedronGeometry(0.58, 0);
+    const innerPrismMat = new THREE.MeshStandardMaterial({
+      color: MODE_COLOR[modeRef.current],
+      emissive: MODE_COLOR[modeRef.current],
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+      metalness: 0.72,
+    });
+    const innerPrism = new THREE.Mesh(innerPrismGeo, innerPrismMat);
+    innerPrism.scale.set(0.9, 1.18, 0.9);
+    shieldGroup.add(innerPrism);
+
+    const facetWireGeo = new THREE.IcosahedronGeometry(1.42, 0);
+    const facetWireMat = new THREE.MeshBasicMaterial({
+      color: MODE_COLOR[modeRef.current],
       wireframe: true,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.24,
     });
-    const cageMesh = new THREE.Mesh(cageGeo, cageMat);
-    vaultGroup.add(cageMesh);
+    const facetWire = new THREE.Mesh(facetWireGeo, facetWireMat);
+    shieldGroup.add(facetWire);
 
-    // Three orbital cryptographic rings
-    const ringMats: THREE.MeshStandardMaterial[] = [];
-    const ringMeshes: THREE.Mesh[] = [];
-    const ringSpecs = [
-      { radius: 1.65, tube: 0.032, tiltX: 0.65, tiltY: 0.2 },
-      { radius: 2.1, tube: 0.026, tiltX: -0.75, tiltY: 0.55 },
-      { radius: 2.55, tube: 0.022, tiltX: 0.3, tiltY: -0.85 },
-    ];
-
-    ringSpecs.forEach((spec, idx) => {
-      const rGeo = new THREE.TorusGeometry(spec.radius, spec.tube, 20, 96);
-      const rMat = new THREE.MeshStandardMaterial({
-        color: idx === 1 ? 0x34d399 : 0x7b8cde,
-        emissive: idx === 1 ? 0x166549 : 0x394488,
-        emissiveIntensity: 0.8,
-        roughness: 0.25,
-        metalness: 0.85,
-      });
-      const rMesh = new THREE.Mesh(rGeo, rMat);
-      rMesh.rotation.set(spec.tiltX, spec.tiltY, 0);
-      vaultGroup.add(rMesh);
-      ringMats.push(rMat);
-      ringMeshes.push(rMesh);
+    // Deterministic orbital micro-mote lattice
+    const MOTE_COUNT = 36;
+    const moteGeo = new THREE.OctahedronGeometry(0.032, 0);
+    const moteMat = new THREE.MeshBasicMaterial({
+      color: 0xc7d2fe,
+      transparent: true,
+      opacity: 0.75,
     });
-
-    // Orbital telemetry nodes
-    const NODE_COUNT = 36;
-    const nodeGeo = new THREE.SphereGeometry(0.045, 10, 10);
-    const nodeMat = new THREE.MeshBasicMaterial({ color: 0xa5b4fc });
-    const nodes = new THREE.InstancedMesh(nodeGeo, nodeMat, NODE_COUNT);
-    vaultGroup.add(nodes);
+    const motes = new THREE.InstancedMesh(moteGeo, moteMat, MOTE_COUNT);
+    shieldGroup.add(motes);
+    const moteSeeds = Array.from({ length: MOTE_COUNT }, (_, i) => ({
+      radius: 1.65 + (i % 5) * 0.22,
+      speed: 0.3 + (i % 4) * 0.08,
+      phase: (i / MOTE_COUNT) * Math.PI * 2,
+      tilt: ((i % 7) - 3) * 0.22,
+    }));
     const dummy = new THREE.Object3D();
-
-    // Subtle spatial vault horizon grid
-    const gridHelper = new THREE.GridHelper(18, 24, 0x2f365f, 0x151930);
-    gridHelper.position.y = -2.75;
-    scene.add(gridHelper);
 
     const mouse = new THREE.Vector2(0, 0);
     const onPointerMove = (e: PointerEvent) => {
@@ -133,6 +202,7 @@ export const AegisVaultCanvas: React.FC<AegisVaultCanvasProps> = ({
 
     const onResize = () => {
       if (!el) return;
+      isMobile = el.clientWidth < 768;
       camera.aspect = el.clientWidth / Math.max(1, el.clientHeight);
       camera.updateProjectionMatrix();
       renderer.setSize(el.clientWidth, el.clientHeight);
@@ -142,55 +212,59 @@ export const AegisVaultCanvas: React.FC<AegisVaultCanvasProps> = ({
     const clock = new THREE.Clock();
     let rafId = 0;
     const targetColor = new THREE.Color(MODE_COLOR[modeRef.current]);
+    const camPos = new THREE.Vector3();
+    const lookTarget = new THREE.Vector3();
 
     const animate = () => {
       const t = reducedRef.current ? 0 : clock.getElapsedTime();
       const s = progressRef.current;
 
       targetColor.setHex(MODE_COLOR[modeRef.current]);
-      cageMat.color.lerp(targetColor, 0.08);
+      waveUniforms.uTime.value = t;
+      waveUniforms.uProgress.value = s;
+      waveUniforms.uAccentColor.value.lerp(targetColor, 0.08);
+      innerPrismMat.color.lerp(targetColor, 0.08);
+      innerPrismMat.emissive.lerp(targetColor, 0.08);
+      facetWireMat.color.lerp(targetColor, 0.08);
       rimLight.color.lerp(targetColor, 0.08);
-      ringMats[0].color.lerp(targetColor, 0.08);
+      moteMat.color.lerp(targetColor, 0.08);
 
-      // Scroll choreography: tunnel dilation & shield compression
-      const tunnelPull = Math.sin(Math.min(1, s * 1.15) * Math.PI);
-      const lockPhase = Math.max(0, (s - 0.72) / 0.28);
+      // Crystal shield & inner enclave rotation
+      const floatY = reducedRef.current ? 0 : Math.sin(t * 1.1) * 0.08;
+      shieldGroup.position.y = floatY;
+      outerCrystal.rotation.y = t * 0.22 + s * 3.1;
+      outerCrystal.rotation.x = Math.sin(t * 0.35) * 0.14;
+      innerPrism.rotation.y = -t * 0.45 - s * 4.2;
+      facetWire.rotation.y = t * 0.14 + s * 1.8;
+      facetWire.scale.setScalar(1.0 + Math.sin(Math.min(1, s * 1.15) * Math.PI) * 0.18);
 
-      camera.position.z = 6.2 - s * 2.15 + lockPhase * 0.8;
-      camera.position.y = 0.25 - s * 0.35 + mouse.y * 0.14;
-      camera.position.x = (s < 0.35 ? 1.15 * (1 - s / 0.35) : 0) + mouse.x * 0.18;
-      camera.lookAt(0, 0, 0);
-
-      coreMesh.rotation.y = t * 0.38 + s * 4.2;
-      coreMesh.rotation.x = Math.sin(t * 0.4) * 0.2 + s * 1.4;
-      const coreScale = 1 + tunnelPull * 0.12 - lockPhase * 0.08;
-      coreMesh.scale.setScalar(coreScale);
-
-      cageMesh.rotation.y = -t * 0.25 - s * 3.1;
-      cageMesh.scale.setScalar(1.0 + tunnelPull * 0.32 - lockPhase * 0.2);
-
-      ringMeshes.forEach((ring, idx) => {
-        const dir = idx % 2 === 0 ? 1 : -1;
-        ring.rotation.z = t * (0.28 + idx * 0.12) * dir + s * 2.5 * dir;
-        ring.rotation.x = ringSpecs[idx].tiltX * (1 - lockPhase * 0.65) + s * 0.4 * dir;
-        ring.position.z = (idx - 1) * tunnelPull * 1.35 * (1 - lockPhase * 0.75);
-      });
-
-      for (let i = 0; i < NODE_COUNT; i++) {
-        const ringIdx = i % 3;
-        const r = ringSpecs[ringIdx].radius;
-        const angle = (i / (NODE_COUNT / 3)) * Math.PI * 2 + t * (0.4 + ringIdx * 0.15) + s * 3.0;
-        const zOff = ringMeshes[ringIdx].position.z;
+      for (let i = 0; i < MOTE_COUNT; i++) {
+        const seed = moteSeeds[i];
+        const angle = seed.phase + t * seed.speed + s * 2.2;
         dummy.position.set(
-          Math.cos(angle) * r,
-          Math.sin(angle) * r * Math.cos(ringSpecs[ringIdx].tiltX * 0.7),
-          Math.sin(angle) * r * Math.sin(ringSpecs[ringIdx].tiltX * 0.7) + zOff
+          Math.cos(angle) * seed.radius,
+          Math.sin(angle * 0.8 + seed.tilt) * 0.95,
+          Math.sin(angle) * seed.radius * 0.65
         );
-        dummy.scale.setScalar(0.8 + 0.4 * Math.sin(t * 2 + i));
+        dummy.rotation.set(t * 0.6 + i, angle, 0);
+        dummy.scale.setScalar(0.8 + 0.3 * Math.sin(t * 1.8 + i));
         dummy.updateMatrix();
-        nodes.setMatrixAt(i, dummy.matrix);
+        motes.setMatrixAt(i, dummy.matrix);
       }
-      nodes.instanceMatrix.needsUpdate = true;
+      motes.instanceMatrix.needsUpdate = true;
+
+      // Clean responsive framing: Desktop shifts shield right of Hero card; Mobile places shield cleanly above bottom Hero card
+      if (isMobile) {
+        camPos.set(mouse.x * 0.14, 0.35 + mouse.y * 0.1, 6.8 - s * 1.9);
+        lookTarget.set(0, -0.78, 0);
+      } else {
+        const heroOffset = s < 0.35 ? -0.68 * (1 - s / 0.35) : 0;
+        camPos.set(mouse.x * 0.2, 0.28 + mouse.y * 0.14, 5.8 - s * 1.85);
+        lookTarget.set(heroOffset, 0.0, 0);
+      }
+
+      camera.position.lerp(camPos, 0.12);
+      camera.lookAt(lookTarget);
 
       renderer.render(scene, camera);
       rafId = requestAnimationFrame(animate);
@@ -201,20 +275,24 @@ export const AegisVaultCanvas: React.FC<AegisVaultCanvasProps> = ({
       cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
-      coreGeo.dispose();
-      coreMat.dispose();
-      cageGeo.dispose();
-      cageMat.dispose();
-      nodeGeo.dispose();
-      nodeMat.dispose();
-      ringMeshes.forEach((m) => m.geometry.dispose());
-      ringMats.forEach((m) => m.dispose());
+      envRT.dispose();
+      waveGeo.dispose();
+      waveMat.dispose();
+      outerCrystalGeo.dispose();
+      outerCrystalMat.dispose();
+      innerPrismGeo.dispose();
+      innerPrismMat.dispose();
+      facetWireGeo.dispose();
+      facetWireMat.dispose();
+      moteGeo.dispose();
+      moteMat.dispose();
       renderer.dispose();
+      disposeHostFallback(el);
       if (renderer.domElement.parentNode === el) {
         el.removeChild(renderer.domElement);
       }
     };
   }, []);
 
-  return <div ref={containerRef} aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none" />;
+  return <div ref={containerRef} aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none bg-[#070812]" />;
 };

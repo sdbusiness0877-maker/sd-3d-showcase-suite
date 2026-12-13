@@ -68,7 +68,7 @@ export const DemoComplianceBar: React.FC<DemoComplianceBarProps> = ({
           aria-label="Open Demo Showcase and Asset License Notice"
         >
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-          <span className="font-medium tracking-wide uppercase text-[10px]">Concept Demo</span>
+          <span className="font-medium tracking-wide uppercase text-[10px]">Concept Demo · by SD</span>
           <Info className="w-3 h-3 opacity-70" aria-hidden="true" />
         </button>
       </aside>
@@ -105,7 +105,7 @@ export const DemoComplianceBar: React.FC<DemoComplianceBarProps> = ({
                 <em>Concept / Demo Showcase</em>. It does not collect personal customer data, accept real payments, or represent an active commercial entity.
               </li>
               <li>
-                <strong className="text-white">Content &amp; IP Integrity:</strong> All 3D WebGL geometry, shaders, and animations are procedurally generated in code using MIT-licensed libraries (Three.js, React, Lenis, Lucide, Tailwind CSS) and Google Fonts. Figures displayed are synthetic concept data.
+                <strong className="text-white">Content &amp; IP Integrity:</strong> Original WebGL/GLSL scenes by SD alongside CC BY 4.0 glTF showcase models (CarConcept by Darmstadt Graphics Group GmbH; MaterialsVariantsShoe by Shopify, via KhronosGroup glTF-Sample-Assets) and MIT/ISC packages (Three.js, React, GSAP, Lenis, Lucide, shadcn / React Bits). Figures displayed are synthetic concept data.
               </li>
               <li>
                 <strong className="text-white">Custom Client Delivery:</strong> Production client builds include tailored privacy/cookie compliance, security headers, ownership transfer, and formal testing tailored to target jurisdictions.
